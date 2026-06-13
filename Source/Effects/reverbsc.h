@@ -10,7 +10,24 @@ https://opensource.org/license/lgpl-2-1/
 #ifndef DSYSP_REVERBSC_H
 #define DSYSP_REVERBSC_H
 
-#define DSY_REVERBSC_MAX_SIZE 98936
+// versio-dejavu local patch: bumped from 98936 to 262144 (2^18) as
+// rate-independent defensive headroom against a real ordering bug in
+// ReverbSc::Init(). The library sums DelayLineMaxSamples (= int(t*sr+16))
+// across 8 delay lines into n_bytes and assigns
+// delay_lines_[i].buf = aux_ + n_bytes BEFORE its bound check
+// `if (n_bytes > DSY_REVERBSC_MAX_SIZE) return 1` fires, so when the
+// total overruns the fixed aux_[] array the early-return error code
+// doesn't prevent corruption -- subsequent Process() writes through the
+// over-budget pointers land past the end of aux_[] and trample whatever
+// sits adjacent in memory. The stock 98936 fits at 48 kHz with the stock
+// delay parameters, but the ordering bug is rate-independent: any future
+// delay-line lengthening or sample-rate change surfaces the same overflow.
+// 262144 (~1 MB, power-of-two aligned) is generous defensive headroom.
+// (Bug was first hit during a versio-dejavu 96 kHz experiment that was
+// later abandoned at the 48 kHz baseline; the patch is retained because
+// the bug it guards against is real at any rate.) If DaisySP is ever
+// re-vendored, restore this bump intentionally.
+#define DSY_REVERBSC_MAX_SIZE 262144
 
 namespace daisysp
 {
